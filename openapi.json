@@ -1,0 +1,288 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "SemCache API",
+    "version": "1.0.0",
+    "description": "OpenAI-compatible semantic caching proxy for LLM APIs. Drop in, reduce costs by up to 72%."
+  },
+  "servers": [
+    {
+      "url": "https://api.semcache.io",
+      "description": "Production"
+    }
+  ],
+  "security": [
+    {
+      "SemCacheKey": []
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "SemCacheKey": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-SemCache-Key",
+        "description": "SemCache API key. Use `sk-sc-demo` for the public demo."
+      }
+    },
+    "schemas": {
+      "ChatMessage": {
+        "type": "object",
+        "required": ["role", "content"],
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": ["system", "user", "assistant"],
+            "description": "The role of the message author."
+          },
+          "content": {
+            "type": "string",
+            "description": "The content of the message."
+          }
+        }
+      },
+      "ChatCompletionRequest": {
+        "type": "object",
+        "required": ["model", "messages"],
+        "properties": {
+          "model": {
+            "type": "string",
+            "example": "gpt-4o-mini",
+            "description": "The model to use for completion."
+          },
+          "messages": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/ChatMessage" },
+            "description": "Array of messages comprising the conversation."
+          },
+          "temperature": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 2,
+            "description": "Sampling temperature (passed through to OpenAI in real mode)."
+          },
+          "max_tokens": {
+            "type": "integer",
+            "description": "Maximum tokens to generate (passed through to OpenAI in real mode)."
+          }
+        }
+      },
+      "ChatCompletionResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "chatcmpl-demo-abc123def456"
+          },
+          "object": {
+            "type": "string",
+            "example": "chat.completion"
+          },
+          "model": {
+            "type": "string",
+            "example": "gpt-4o-mini"
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "index": { "type": "integer" },
+                "message": { "$ref": "#/components/schemas/ChatMessage" },
+                "finish_reason": { "type": "string", "example": "stop" }
+              }
+            }
+          },
+          "usage": {
+            "type": "object",
+            "properties": {
+              "prompt_tokens": { "type": "integer" },
+              "completion_tokens": { "type": "integer" },
+              "total_tokens": { "type": "integer" }
+            }
+          }
+        }
+      },
+      "CacheStats": {
+        "type": "object",
+        "properties": {
+          "totalCalls": { "type": "integer" },
+          "cacheHits": { "type": "integer" },
+          "cacheMisses": { "type": "integer" },
+          "hitRate": { "type": "string", "example": "72.3%" },
+          "estimatedSavedUSD": { "type": "string", "example": "0.027" },
+          "cachedEntries": { "type": "integer" },
+          "uptimeSeconds": { "type": "integer" }
+        }
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "error": { "type": "string" }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/v1/chat/completions": {
+      "post": {
+        "summary": "Create chat completion (with semantic caching)",
+        "description": "OpenAI-compatible endpoint. Checks semantic cache first; on a miss, either returns a simulated response (demo mode) or proxies to OpenAI.",
+        "operationId": "createChatCompletion",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ChatCompletionRequest" },
+              "example": {
+                "model": "gpt-4o-mini",
+                "messages": [{ "role": "user", "content": "What are your business hours?" }]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "X-OpenAI-Key",
+            "in": "header",
+            "required": false,
+            "description": "Your real OpenAI API key. Required only in non-demo mode.",
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Chat completion response (may be cached or freshly generated)",
+            "headers": {
+              "X-SemCache-Hit": {
+                "description": "true if served from cache, false if freshly generated",
+                "schema": { "type": "string", "enum": ["true", "false"] }
+              },
+              "X-SemCache-Saved-Ms": {
+                "description": "Estimated milliseconds saved (only on cache hit)",
+                "schema": { "type": "string" }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ChatCompletionResponse" }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid X-SemCache-Key",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/v1/cache/stats": {
+      "get": {
+        "summary": "Get cache statistics",
+        "description": "Returns live statistics including hit rate, total calls, and estimated USD saved.",
+        "operationId": "getCacheStats",
+        "responses": {
+          "200": {
+            "description": "Cache statistics",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/CacheStats" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/cache": {
+      "delete": {
+        "summary": "Clear cache",
+        "description": "Removes all cached embeddings and responses from memory.",
+        "operationId": "clearCache",
+        "responses": {
+          "200": {
+            "description": "Cache cleared successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "cleared": { "type": "boolean" },
+                    "entriesRemoved": { "type": "integer" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/cache/seed": {
+      "post": {
+        "summary": "Seed the cache",
+        "description": "Pre-populate the cache with predefined entries. Not yet implemented.",
+        "operationId": "seedCache",
+        "responses": {
+          "501": {
+            "description": "Not implemented",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "summary": "Health check",
+        "description": "Returns server status, version, and operating mode.",
+        "operationId": "healthCheck",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Server is healthy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": { "type": "string", "example": "ok" },
+                    "version": { "type": "string", "example": "1.0.0" },
+                    "mode": { "type": "string", "example": "demo" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/docs": {
+      "get": {
+        "summary": "API documentation",
+        "description": "Human-readable API documentation page.",
+        "operationId": "getDocs",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "HTML documentation page",
+            "content": { "text/html": { "schema": { "type": "string" } } }
+          }
+        }
+      }
+    }
+  }
+}

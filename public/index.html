@@ -1,0 +1,613 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SemCache — Stop paying twice for the same answer.</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0d1117;
+      --bg2: #161b22;
+      --bg3: #21262d;
+      --accent: #7c3aed;
+      --accent-light: #a78bfa;
+      --accent-glow: rgba(124, 58, 237, 0.25);
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --border: #30363d;
+      --green: #3fb950;
+      --blue: #58a6ff;
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+
+    a { color: var(--accent-light); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    /* ── NAV ── */
+    nav {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: rgba(13, 17, 23, 0.85);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      padding: 0.8rem 2rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .nav-logo {
+      font-size: 1.2rem;
+      font-weight: 700;
+      background: linear-gradient(135deg, #7c3aed, #a78bfa);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    .nav-links a {
+      color: var(--muted);
+      margin-left: 1.5rem;
+      font-size: 0.9rem;
+      transition: color 0.2s;
+    }
+    .nav-links a:hover { color: var(--text); text-decoration: none; }
+
+    /* ── LAYOUT ── */
+    .container { max-width: 1100px; margin: 0 auto; padding: 0 2rem; }
+    section { padding: 5rem 0; }
+
+    /* ── HERO ── */
+    .hero {
+      text-align: center;
+      padding: 7rem 0 5rem;
+      position: relative;
+      overflow: hidden;
+    }
+    .hero::before {
+      content: '';
+      position: absolute;
+      top: -200px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 600px;
+      height: 600px;
+      background: radial-gradient(circle, rgba(124,58,237,0.15) 0%, transparent 70%);
+      pointer-events: none;
+    }
+    .hero-badge {
+      display: inline-block;
+      padding: 4px 14px;
+      border-radius: 20px;
+      border: 1px solid var(--accent);
+      color: var(--accent-light);
+      font-size: 0.8rem;
+      margin-bottom: 1.5rem;
+      background: rgba(124,58,237,0.1);
+    }
+    .hero h1 {
+      font-size: clamp(2.5rem, 6vw, 4rem);
+      font-weight: 800;
+      background: linear-gradient(135deg, #ffffff 30%, #a78bfa 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      margin-bottom: 1rem;
+      line-height: 1.15;
+    }
+    .hero-tagline {
+      font-size: clamp(1.1rem, 2.5vw, 1.4rem);
+      color: var(--muted);
+      max-width: 600px;
+      margin: 0 auto 2.5rem;
+    }
+    .cta-btn {
+      display: inline-block;
+      background: var(--accent);
+      color: #fff;
+      padding: 0.85rem 2.2rem;
+      border-radius: 8px;
+      font-size: 1rem;
+      font-weight: 600;
+      transition: background 0.2s, transform 0.1s, box-shadow 0.2s;
+      box-shadow: 0 0 20px var(--accent-glow);
+    }
+    .cta-btn:hover {
+      background: #6d28d9;
+      transform: translateY(-2px);
+      box-shadow: 0 0 30px var(--accent-glow);
+      text-decoration: none;
+    }
+
+    /* ── SECTION TITLES ── */
+    .section-title {
+      font-size: 1.8rem;
+      font-weight: 700;
+      text-align: center;
+      margin-bottom: 0.5rem;
+    }
+    .section-sub {
+      text-align: center;
+      color: var(--muted);
+      margin-bottom: 3rem;
+    }
+
+    /* ── HOW IT WORKS ── */
+    .steps-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 1.5rem;
+    }
+    .step-card {
+      background: var(--bg2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.8rem;
+      position: relative;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .step-card:hover {
+      border-color: var(--accent);
+      box-shadow: 0 0 20px var(--accent-glow);
+    }
+    .step-num {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      background: var(--accent);
+      color: #fff;
+      font-weight: 700;
+      font-size: 0.9rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 1rem;
+    }
+    .step-card h3 { font-size: 1.05rem; margin-bottom: 0.4rem; color: var(--text); }
+    .step-card p { font-size: 0.9rem; color: var(--muted); }
+    .step-card code {
+      font-family: 'Fira Code', monospace;
+      background: var(--bg3);
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 0.82rem;
+      color: var(--accent-light);
+    }
+
+    /* ── PLAYGROUND ── */
+    #playground { background: var(--bg2); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+    .playground-note {
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.9rem;
+      margin-bottom: 2rem;
+    }
+    .playground-inner {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 2rem;
+    }
+    @media (max-width: 768px) { .playground-inner { grid-template-columns: 1fr; } }
+
+    .form-group { margin-bottom: 1rem; }
+    .form-group label {
+      display: block;
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-bottom: 0.4rem;
+      font-weight: 500;
+    }
+    textarea, input {
+      width: 100%;
+      background: var(--bg3);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      padding: 0.75rem 1rem;
+      font-size: 0.95rem;
+      font-family: inherit;
+      resize: vertical;
+      transition: border-color 0.2s;
+    }
+    textarea:focus, input:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    .send-btn {
+      width: 100%;
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 0.8rem;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s, transform 0.1s;
+    }
+    .send-btn:hover { background: #6d28d9; transform: translateY(-1px); }
+    .send-btn:active { transform: translateY(0); }
+    .send-btn:disabled { background: var(--bg3); color: var(--muted); cursor: not-allowed; transform: none; }
+
+    .result-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 0.8rem;
+    }
+    .result-meta {
+      display: flex;
+      gap: 0.8rem;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      padding: 4px 12px;
+      border-radius: 20px;
+      font-size: 0.8rem;
+      font-weight: 600;
+    }
+    .badge-hit { background: rgba(63, 185, 80, 0.15); color: var(--green); border: 1px solid rgba(63,185,80,0.3); }
+    .badge-miss { background: rgba(88, 166, 255, 0.15); color: var(--blue); border: 1px solid rgba(88,166,255,0.3); }
+    .badge-latency { background: var(--bg3); color: var(--muted); border: 1px solid var(--border); font-family: monospace; }
+    .badge-saved { background: rgba(124,58,237,0.15); color: var(--accent-light); border: 1px solid rgba(124,58,237,0.3); }
+
+    pre#response-output {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem;
+      font-size: 0.8rem;
+      overflow-x: auto;
+      color: #c9d1d9;
+      min-height: 120px;
+      font-family: 'Fira Code', 'Courier New', monospace;
+      white-space: pre-wrap;
+      word-break: break-all;
+      flex: 1;
+    }
+
+    .curl-box {
+      margin-top: 2.5rem;
+    }
+    .curl-box h4 { font-size: 0.9rem; color: var(--muted); margin-bottom: 0.6rem; }
+    .curl-code {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem 1.2rem;
+      font-size: 0.8rem;
+      color: #c9d1d9;
+      font-family: 'Fira Code', 'Courier New', monospace;
+      overflow-x: auto;
+      white-space: pre;
+    }
+
+    /* ── STATS ── */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 1.2rem;
+    }
+    .stat-card {
+      background: var(--bg2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.5rem 1.8rem;
+      text-align: center;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .stat-card:hover {
+      border-color: var(--accent);
+      box-shadow: 0 0 16px var(--accent-glow);
+    }
+    .stat-label { font-size: 0.8rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 0.5rem; }
+    .stat-value { font-size: 2rem; font-weight: 700; color: var(--accent-light); font-variant-numeric: tabular-nums; }
+    .stat-sub { font-size: 0.75rem; color: var(--muted); margin-top: 0.2rem; }
+
+    /* ── PRICING ── */
+    table.pricing {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.95rem;
+    }
+    table.pricing th {
+      background: var(--bg2);
+      color: var(--accent-light);
+      padding: 0.8rem 1.2rem;
+      text-align: left;
+      border: 1px solid var(--border);
+      font-size: 0.85rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    table.pricing td {
+      padding: 0.9rem 1.2rem;
+      border: 1px solid var(--bg3);
+      color: var(--text);
+    }
+    table.pricing tr:nth-child(even) td { background: var(--bg2); }
+    table.pricing tr:nth-child(odd) td { background: var(--bg); }
+    table.pricing tr:hover td { background: rgba(124,58,237,0.08); }
+    .plan-highlight { font-weight: 700; color: var(--accent-light); }
+
+    /* ── FOOTER ── */
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 2rem 0;
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.88rem;
+    }
+    footer a { color: var(--accent-light); margin: 0 0.5rem; }
+    footer a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+
+<!-- NAV -->
+<nav>
+  <span class="nav-logo">SemCache</span>
+  <div class="nav-links">
+    <a href="#how-it-works">How it works</a>
+    <a href="#playground">Playground</a>
+    <a href="#pricing">Pricing</a>
+    <a href="/docs">Docs</a>
+    <a href="/health">Health</a>
+  </div>
+</nav>
+
+<!-- HERO -->
+<section class="hero">
+  <div class="container">
+    <div class="hero-badge">Now in public beta</div>
+    <h1>Stop paying twice<br>for the same answer.</h1>
+    <p class="hero-tagline">
+      A drop-in OpenAI-compatible proxy that caches semantically similar LLM responses.
+      Cut your API costs by up to 72%.
+    </p>
+    <a href="#playground" class="cta-btn">Try it now ↓</a>
+  </div>
+</section>
+
+<!-- HOW IT WORKS -->
+<section id="how-it-works">
+  <div class="container">
+    <h2 class="section-title">How It Works</h2>
+    <p class="section-sub">Three steps. Zero code changes in your app.</p>
+    <div class="steps-grid">
+      <div class="step-card">
+        <div class="step-num">1</div>
+        <h3>Set base URL</h3>
+        <p>Replace <code>api.openai.com</code> with <code>api.semcache.io</code> in your OpenAI client. That's it.</p>
+      </div>
+      <div class="step-card">
+        <div class="step-num">2</div>
+        <h3>Make LLM calls</h3>
+        <p>Your application works exactly as before. SemCache proxies requests transparently and generates semantic embeddings.</p>
+      </div>
+      <div class="step-card">
+        <div class="step-num">3</div>
+        <h3>See savings</h3>
+        <p>Semantically similar queries return cached responses instantly — no OpenAI call, no cost, sub-10ms latency.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- PLAYGROUND -->
+<section id="playground">
+  <div class="container">
+    <h2 class="section-title">Try the semantic cache — live</h2>
+    <p class="playground-note">Try sending the same (or similar) prompt twice to see the cache in action.</p>
+
+    <div class="playground-inner">
+      <!-- LEFT: Input -->
+      <div>
+        <div class="form-group">
+          <label for="prompt-input">Your message</label>
+          <textarea id="prompt-input" rows="4">What are your business hours?</textarea>
+        </div>
+        <button class="send-btn" id="send-btn" onclick="sendPrompt()">Send to SemCache</button>
+
+        <div class="curl-box">
+          <h4>cURL equivalent</h4>
+          <div class="curl-code">curl -X POST https://api.semcache.io/v1/chat/completions \
+  -H "Content-Type: application/json" \
+  -H "X-SemCache-Key: sk-sc-demo" \
+  -H "X-OpenAI-Key: YOUR_OPENAI_API_KEY" \
+  -d '{
+    "model": "gpt-4o-mini",
+    "messages": [{
+      "role": "user",
+      "content": "What are your business hours?"
+    }]
+  }'</div>
+        </div>
+      </div>
+
+      <!-- RIGHT: Output -->
+      <div class="result-panel">
+        <label style="font-size:0.85rem;color:var(--muted);font-weight:500;">Response</label>
+        <div class="result-meta" id="result-meta" style="min-height:28px;"></div>
+        <pre id="response-output">// Response will appear here after you send a message.</pre>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- STATS -->
+<section id="stats">
+  <div class="container">
+    <h2 class="section-title">Live Cache Stats</h2>
+    <p class="section-sub">Auto-refreshes every 5 seconds.</p>
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-label">Total Calls</div>
+        <div class="stat-value" id="stat-total">—</div>
+        <div class="stat-sub">since server start</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Cache Hit Rate</div>
+        <div class="stat-value" id="stat-hitrate">—</div>
+        <div class="stat-sub">of all requests</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Cache Misses</div>
+        <div class="stat-value" id="stat-misses">—</div>
+        <div class="stat-sub">real API calls made</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Est. USD Saved</div>
+        <div class="stat-value" id="stat-saved">—</div>
+        <div class="stat-sub">from cached responses</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- PRICING -->
+<section id="pricing">
+  <div class="container">
+    <h2 class="section-title">Pricing</h2>
+    <p class="section-sub">Simple, usage-based pricing. No per-seat fees.</p>
+    <table class="pricing">
+      <thead>
+        <tr>
+          <th>Plan</th>
+          <th>Price</th>
+          <th>Calls / month</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Free</td>
+          <td>$0</td>
+          <td>1,000</td>
+        </tr>
+        <tr>
+          <td class="plan-highlight">Developer</td>
+          <td class="plan-highlight">$19/mo</td>
+          <td>50,000</td>
+        </tr>
+        <tr>
+          <td>Startup</td>
+          <td>$49/mo</td>
+          <td>500,000</td>
+        </tr>
+        <tr>
+          <td>Scale</td>
+          <td>$99/mo</td>
+          <td>5,000,000</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- FOOTER -->
+<footer>
+  <div class="container">
+    <p>SemCache &mdash; Built for indie developers. Made with Node.js + Express.</p>
+    <p style="margin-top:0.6rem;">
+      <a href="#">GitHub</a>
+      <a href="/docs">Docs</a>
+      <a href="/health">Health</a>
+    </p>
+  </div>
+</footer>
+
+<script>
+  // ── Playground ──
+  async function sendPrompt() {
+    const btn = document.getElementById('send-btn');
+    const input = document.getElementById('prompt-input');
+    const output = document.getElementById('response-output');
+    const metaDiv = document.getElementById('result-meta');
+
+    const message = input.value.trim();
+    if (!message) return;
+
+    btn.disabled = true;
+    btn.textContent = 'Sending…';
+    output.textContent = '// Loading…';
+    metaDiv.innerHTML = '';
+
+    const t0 = performance.now();
+    try {
+      const res = await fetch('/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-SemCache-Key': 'sk-sc-demo',
+        },
+        body: JSON.stringify({
+          model: 'gpt-4o-mini',
+          messages: [{ role: 'user', content: message }],
+        }),
+      });
+
+      const latencyMs = Math.round(performance.now() - t0);
+      const isHit = res.headers.get('X-SemCache-Hit') === 'true';
+      const data = await res.json();
+
+      output.textContent = JSON.stringify(data, null, 2);
+
+      const hitBadge = isHit
+        ? '<span class="badge badge-hit">&#x1F7E2; CACHE HIT</span>'
+        : '<span class="badge badge-miss">&#x1F535; CACHE MISS</span>';
+
+      const latencyBadge = `<span class="badge badge-latency">Latency: ${latencyMs}ms</span>`;
+
+      const savedBadge = isHit
+        ? '<span class="badge badge-saved">Est. saved: $0.002</span>'
+        : '<span class="badge badge-saved">Est. saved: $0.000</span>';
+
+      metaDiv.innerHTML = hitBadge + latencyBadge + savedBadge;
+    } catch (err) {
+      output.textContent = '// Error: ' + err.message;
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Send to SemCache';
+    }
+  }
+
+  // Allow Enter (without shift) to submit
+  document.getElementById('prompt-input').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      sendPrompt();
+    }
+  });
+
+  // ── Stats refresh ──
+  async function refreshStats() {
+    try {
+      const res = await fetch('/v1/cache/stats');
+      const d = await res.json();
+      document.getElementById('stat-total').textContent = d.totalCalls;
+      document.getElementById('stat-hitrate').textContent = d.hitRate;
+      document.getElementById('stat-misses').textContent = d.cacheMisses;
+      document.getElementById('stat-saved').textContent = '$' + d.estimatedSavedUSD;
+    } catch (e) {
+      // silently ignore
+    }
+  }
+
+  refreshStats();
+  setInterval(refreshStats, 5000);
+</script>
+</body>
+</html>

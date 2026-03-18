@@ -1,0 +1,16 @@
+{
+  "name": "semcache-api",
+  "version": "1.0.0",
+  "description": "OpenAI-compatible semantic caching proxy for LLM APIs",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "node-fetch": "^2.7.0",
+    "openai": "^4.20.0",
+    "dotenv": "^16.3.1",
+    "uuid": "^9.0.0"
+  }
+}
